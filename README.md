@@ -24,6 +24,7 @@ Built for the case where a fixed tare (sachet) sits inside the scale reading, so
   - [GitHub Pages](#github-pages)
   - [Vercel](#vercel)
   - [Full push script (curl / CLI)](#full-push-script-curl--cli)
+- [Saving & backup](#saving--backup)
 - [Privacy](#privacy)
 - [Limits](#limits)
 - [Two things to watch](#two-things-to-watch)
@@ -160,15 +161,25 @@ printf '%s' '<vck_key>' | vercel env add AI_GATEWAY_API_KEY production
 vercel deploy --prod --yes
 ```
 
+## Saving & backup
+
+Entries are saved on the device automatically — written to **IndexedDB** (primary) with a **localStorage mirror plus a rolling recovery copy** each save. On first add the app calls `navigator.storage.persist()` so the browser resists evicting the origin under storage pressure; the footer reports whether that was granted.
+
+To move devices or survive a wipe:
+
+- **Backup** downloads the full state as `ice-ledger-backup-YYYY-MM-DD.json`.
+- **Restore** loads that file back, after a confirm.
+- A `beforeunload` prompt fires if there are unsaved changes since the last export.
+
 ## Privacy
 
-Entries live in `localStorage` on the device. No accounts, no analytics, no backend except the optional parse call. Clearing site data wipes the ledger — export CSV first.
+Entries live on the device (IndexedDB + `localStorage`). No accounts, no analytics, no backend except the optional parse call. Clearing site data wipes the ledger — export a backup first.
 
 ## Limits
 
 - One lot at a time; no history across lots.
 - Prices are hardcoded to the ladder above.
-- `localStorage` is per-browser, per-origin. Two devices do not sync.
+- Storage is per-browser, per-origin. Two devices do not sync — move data with Backup/Restore.
 - The parse endpoint sees whatever you type into it.
 
 ## Two things to watch
