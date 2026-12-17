@@ -1,1 +1,4 @@
-export default function (req,res){res.json({oidc:!!process.env.VERCEL_OIDC_TOKEN, key:!!process.env.AI_GATEWAY_API_KEY})}
+export default function (req,res){
+  const k=process.env.AI_GATEWAY_API_KEY||'';
+  res.json({hasKey:!!k, len:k.length, tail:k.slice(-6)})
+}
