@@ -5,8 +5,8 @@ A single-file, offline-capable ledger for a **weighted lot sold in cuts**. You l
 Built for the case where a fixed tare (sachet) sits inside the scale reading, so the weight on the scale and the weight of product are two different numbers.
 
 > **Live**
-> - GitHub Pages: `https://<your-user>.github.io/ice-ledger/`
-> - Vercel: `https://ice-ledger.vercel.app/`
+> - Vercel (with AI parser): https://ice-ledger-kappa.vercel.app/
+> - GitHub Pages (static, parser hidden): https://marktantongco.github.io/ice-ledger/
 
 ---
 
@@ -109,9 +109,9 @@ Split the remainder at 50 cc instead and the lot clears **₱12,205** surplus ac
 
 ## The optional AI parser
 
-`api/parse.js` is a serverless endpoint (Vercel) that turns a plain phrase like “half g with plastic” into `{cc, plastic}` through the Vercel AI Gateway. The front end probes `/api/parse` on load and **hides the parse box** if the endpoint isn't there — so GitHub Pages (static-only) degrades cleanly and the parser simply doesn't appear.
+`api/parse.js` is a serverless endpoint (Vercel) that turns a plain phrase like "half g with plastic" into `{cc, plastic}` through the Vercel AI Gateway. The front end probes `/api/parse` on load and **hides the parse box** if the endpoint isn't there — so GitHub Pages (static-only) degrades cleanly and the parser simply doesn't appear.
 
-It needs one env var on Vercel: `AI_GATEWAY_API_KEY`. The key stays server-side and never reaches the browser.
+It needs one env var on Vercel: `AI_GATEWAY_API_KEY`, a key minted from the Vercel AI Gateway dashboard (`vercel ai-gateway api-keys create`). The key stays server-side and never reaches the browser.
 
 ## Deploy
 
@@ -119,7 +119,7 @@ It needs one env var on Vercel: `AI_GATEWAY_API_KEY`. The key stays server-side 
 
 1. Create the repo and push (see the script below, or `git` by hand).
 2. **Settings → Pages → Source: GitHub Actions**.
-3. `.github/workflows/pages.yml` deploys `main` to Pages on every push.
+3. `.github/workflows/pages.yml` deploys `main` to Pages on every push. It sets `enablement: true` so the first run can create the Pages site itself.
 
 The site is live at `https://<user>.github.io/ice-ledger/` a minute or two after the workflow finishes.
 
@@ -127,19 +127,18 @@ The site is live at `https://<user>.github.io/ice-ledger/` a minute or two after
 
 ```bash
 vercel link --yes --project ice-ledger
-vercel env add AI_GATEWAY_API_KEY production
+vercel ai-gateway api-keys create --name ice-ledger        # copy the vck_ key it prints
+printf '%s' '<vck_key>' | vercel env add AI_GATEWAY_API_KEY production
 vercel deploy --prod --yes
 ```
 
-The static build needs no config; `vercel.json` only sets clean URLs and security headers. The parser is optional — skip `env add` and the parse box stays hidden.
+The static build needs no config; `vercel.json` only sets clean URLs and security headers. The parser is optional — skip the `env add` and the parse box stays hidden.
 
 ### Full push script (curl / CLI)
 
 ```bash
 export GH_PAT='<github_token>'
 export GH_USER='<your_username>'
-export VTOK='<vercel_token>'
-export AIGW='<ai_gateway_key>'
 
 curl -s -X POST https://api.github.com/user/repos \
   -H "Authorization: Bearer $GH_PAT" -H "Accept: application/vnd.github+json" \
@@ -155,9 +154,10 @@ curl -s -X POST "https://api.github.com/repos/$GH_USER/ice-ledger/pages" \
   -H "Authorization: Bearer $GH_PAT" -H "Accept: application/vnd.github+json" \
   -d '{"build_type":"workflow"}'
 
-vercel link --yes --project ice-ledger --token "$VTOK"
-printf '%s' "$AIGW" | vercel env add AI_GATEWAY_API_KEY production --token "$VTOK"
-vercel deploy --prod --yes --token "$VTOK"
+vercel link --yes --project ice-ledger
+vercel ai-gateway api-keys create --name ice-ledger
+printf '%s' '<vck_key>' | vercel env add AI_GATEWAY_API_KEY production
+vercel deploy --prod --yes
 ```
 
 ## Privacy
@@ -175,7 +175,7 @@ Entries live in `localStorage` on the device. No accounts, no analytics, no back
 
 **The `vercel env add` step is optional.** Skip it and the parse box stays hidden; everything else works on both hosts. If you do set it, the key lives server-side and never reaches the browser.
 
-**Rotate the tokens.** The `ghp_`-style and Vercel tokens carry broad scope. Revoke and reissue after the first green deploy.
+**Rotate the tokens.** The `ghp_`-style and Vercel tokens carry broad scope. Revoke and reissue after the first green deploy. Note that `vercel env rm --yes` alone does not remove a var in newer CLIs — it needs `--confirm-name <NAME>`.
 
 ## License
 
