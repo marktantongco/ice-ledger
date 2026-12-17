@@ -3,10 +3,14 @@ export default async function handler(req, res) {
   const text = (req.body && req.body.text || '').trim();
   if (!text) return res.status(200).json({ ok: true });
 
+  // Prefer Vercel OIDC (works with no static key); fall back to an explicit key.
+  const bearer = process.env.VERCEL_OIDC_TOKEN || process.env.AI_GATEWAY_API_KEY;
+  if (!bearer) return res.status(500).json({ error: 'no gateway credential' });
+
   const r = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${process.env.AI_GATEWAY_API_KEY}`,
+      Authorization: `Bearer ${bearer}`,
       'Content-Type': 'application/json'
     },
     body: JSON.stringify({
@@ -27,7 +31,7 @@ export default async function handler(req, res) {
     })
   });
 
-  if (!r.ok) return res.status(502).json({ error: 'gateway error' });
+  if (!r.ok) return res.status(502).json({ error: 'gateway error', status: r.status });
   try {
     const j = await r.json();
     const out = JSON.parse(j.choices[0].message.content);
