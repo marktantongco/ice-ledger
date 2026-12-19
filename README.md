@@ -25,6 +25,7 @@ Built for the case where a fixed tare (sachet) sits inside the scale reading, so
   - [Vercel](#vercel)
   - [Full push script (curl / CLI)](#full-push-script-curl--cli)
 - [Saving & backup](#saving--backup)
+- [Sync (optional, Vercel only)](#sync-optional-vercel-only)
 - [Privacy](#privacy)
 - [Limits](#limits)
 - [Two things to watch](#two-things-to-watch)
@@ -171,16 +172,40 @@ To move devices or survive a wipe:
 - **Restore** loads that file back, after a confirm.
 - A `beforeunload` prompt fires if there are unsaved changes since the last export.
 
+## Sync (optional, Vercel only)
+
+The header **Sync** button signs you in with an emailed 6-digit code and mirrors the ledger to Postgres, so a second device pulls the same takings.
+
+- `POST /api/auth/request` → emails a code (10 min).
+- `POST /api/auth/verify` → sets an `HttpOnly` session cookie (30 days).
+- `GET/POST /api/state` → pull, or push lot baseline + takings.
+- `DELETE /api/account` → hard-deletes the user and every row.
+
+Writes still go to IndexedDB first, so it works offline; a debounced push follows when signed in. Takings are append-only keyed by id (deletes write a tombstone), and the lot baseline is version-guarded — a stale push gets `409` and the client re-pulls.
+
+Setup:
+
+```bash
+vercel install neon                                  # connect the store to the project
+psql "$DATABASE_URL_UNPOOLED" -f schema.sql           # create tables
+# optional mailer: vercel install resend, then
+printf '%s' '<resend_key>' | vercel env add RESEND_API_KEY production
+vercel deploy --prod --yes
+```
+
+Without `RESEND_API_KEY` the endpoint runs in dev mode and returns the code in the response instead of emailing it.
+
 ## Privacy
 
-Entries live on the device (IndexedDB + `localStorage`). No accounts, no analytics, no backend except the optional parse call. Clearing site data wipes the ledger — export a backup first.
+Entries live on the device (IndexedDB + `localStorage`). Signing in to Sync uploads them to Postgres; signed out, nothing leaves the device except the optional parse call. No analytics. Clearing site data wipes the local ledger — export a backup first.
 
 ## Limits
 
 - One lot at a time; no history across lots.
 - Prices are hardcoded to the ladder above.
-- Storage is per-browser, per-origin. Two devices do not sync — move data with Backup/Restore.
-- The parse endpoint sees whatever you type into it.
+- Storage is per-browser, per-origin. Devices sync only through the optional Sync sign-in; otherwise move data with Backup/Restore.
+- Sync and the parse endpoint run on Vercel only. GitHub Pages is the offline build.
+- The parse endpoint sees whatever you type into it; sync sees whatever you save while signed in.
 
 ## Two things to watch
 

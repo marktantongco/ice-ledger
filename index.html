@@ -82,6 +82,7 @@ footer .warnp{color:var(--am)}
       <p class="sub">Live drawdown on a ₱13,000 / 5g gross lot · cc counts the <b>ice</b>, sachet rides on top · 0.36g tare</p>
     </div>
     <div class="tools">
+      <button id="syncBtn" class="ghost" title="Sign in to sync across devices">Sync</button>
       <button id="saveFile" class="ghost" title="Download a full backup (.json)">Backup</button>
       <button id="loadFile" class="ghost" title="Restore from a backup file">Restore</button>
       <button id="csv" class="ghost">CSV</button>
@@ -112,6 +113,18 @@ footer .warnp{color:var(--am)}
   </section>
 
   <div id="banner" class="banner hide"></div>
+
+  <section id="syncBox" class="entry hide" style="display:none">
+    <div id="syncSignedOut">
+      <div class="row1"><div class="f grow"><label>Sign in to sync across devices</label><input id="syncEmail" type="email" placeholder="you@example.com" autocomplete="email"></div><button id="syncSend" class="primary">Send code</button></div>
+      <div class="row1"><div class="f grow"><label>6-digit code from your email</label><input id="syncCode" inputmode="numeric" placeholder="123456" autocomplete="one-time-code"></div><button id="syncVerify">Verify</button></div>
+      <div class="preview" id="syncMsg">Entries are stored on this device; signing in also backs them up online.</div>
+    </div>
+    <div id="syncSignedIn" style="display:none">
+      <div class="preview"><b id="syncWho"></b> — synced. <button id="syncNow" class="ghost" style="padding:2px 8px">Sync now</button> <button id="syncOut" class="ghost" style="padding:2px 8px">Sign out</button> <button id="syncDel" class="ghost" style="padding:2px 8px">Delete account</button></div>
+      <div class="preview" id="syncState"></div>
+    </div>
+  </section>
 
   <section class="entry">
     <div class="row1">
@@ -198,6 +211,7 @@ const save=()=>{
   idbPut('primary',j);
   try{localStorage.setItem(ROLL,localStorage.getItem(KEY)||'');localStorage.setItem(KEY,j);}catch(e){}
   dirty=true;
+  queuePush();
 };
 async function load(){
   // Prefer IndexedDB primary, then localStorage primary, then rolling copy.
@@ -206,6 +220,54 @@ async function load(){
   if(!raw){try{raw=localStorage.getItem(ROLL);}catch(e){}}
   if(raw){try{S=Object.assign(S,JSON.parse(raw));}catch(e){}}
   if(!Array.isArray(S.entries))S.entries=[];
+  await pull();
+}
+
+/* ---------- sync (optional; Vercel + Postgres) ---------- */
+let syncOn=false, pushTimer=null, pushing=false, ver=0;
+function syncUI(){
+  $('syncBox').style.display='';
+  $('syncBox').classList.remove('hide');
+  $('syncSignedOut').style.display=syncOn?'none':'';
+  $('syncSignedIn').style.display=syncOn?'':'none';
+  $('syncBtn').textContent=syncOn?'Synced':'Sync';
+}
+async function api(path,opts){
+  const r=await fetch(path,Object.assign({headers:{'Content-Type':'application/json'},credentials:'same-origin'},opts));
+  return r;
+}
+async function whoami(){
+  try{const r=await api('/api/state');
+    if(r.ok){const j=await r.json();syncOn=true;$('syncWho').textContent=j.email;mergeRemote(j);return true;}
+    if(r.status===401){syncOn=false;return false;}
+  }catch(e){}
+  return false;
+}
+function mergeRemote(j){
+  ver=+j.lot.version;
+  S.price=+j.lot.price;S.gross=+j.lot.gross;S.plastic=+j.lot.plastic;S.bags=+j.lot.bags;
+  const byId=new Map(S.entries.map(e=>[String(e.id),e]));
+  j.takings.forEach(t=>{if(t.deleted_at)byId.delete(t.id);else byId.set(String(t.id),{id:t.id,ice:+t.ice,scale:+t.scale,sac:t.sac,p:+t.p,ts:+t.client_ts});});
+  S.entries=[...byId.values()].sort((a,b)=>(a.ts||0)-(b.ts||0));
+  S.seq=Math.max(S.seq,...S.entries.map(e=>+e.id||0))+1;
+}
+async function pull(){
+  if(!syncOn)return;
+  try{const r=await api('/api/state');
+    if(r.ok){mergeRemote(await r.json());render();$('syncState').textContent='Pulled '+S.entries.length+' takings at '+new Date().toLocaleTimeString();}
+  }catch(e){}
+}
+function queuePush(){if(!syncOn)return;clearTimeout(pushTimer);pushTimer=setTimeout(push,900);}
+async function push(){
+  if(!syncOn||pushing)return;
+  pushing=true;
+  try{
+    const body={version:ver,lot:{price:S.price,gross:S.gross,plastic:S.plastic,bags:S.bags},takings:S.entries.map(e=>({id:String(e.id),ice:e.ice,scale:e.scale,sac:e.sac,p:e.p,client_ts:e.ts||Date.now()}))};
+    const r=await api('/api/state',{method:'POST',body:JSON.stringify(body)});
+    if(r.status===409){pushing=false;await pull();return;}
+    if(r.ok){ver=+(await r.json()).version;dirty=false;lastExportAt=Date.now();$('syncState').textContent='Pushed at '+new Date().toLocaleTimeString();}
+  }catch(e){$('syncState').textContent='Offline — will retry on next change.';}
+  pushing=false;
 }
 
 /* ---------- persist(): ask the browser to keep our storage ---------- */
@@ -358,6 +420,39 @@ $('aiGo').onclick=async()=>{
 };
 fetch('/api/parse',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
   .then(r=>{if(r.ok)$('aiBox').classList.remove('hide');}).catch(()=>{});
+
+/* ---------- sync wiring ---------- */
+$('syncBtn').onclick=()=>{syncUI();$('syncBtn').blur();};
+$('syncSend').onclick=async()=>{
+  const email=$('syncEmail').value.trim();if(!email)return;
+  $('syncMsg').textContent='Sending…';
+  try{
+    const r=await api('/api/auth/request',{method:'POST',body:JSON.stringify({email})});
+    const j=await r.json();
+    if(!r.ok)throw 0;
+    $('syncMsg').textContent=j.devCode?'Dev mode (no mailer): your code is '+j.devCode:'Code sent to '+email+'.';
+  }catch(e){$('syncMsg').textContent='Could not send — try again.';}
+};
+$('syncVerify').onclick=async()=>{
+  const email=$('syncEmail').value.trim(),code=$('syncCode').value.trim();
+  if(!email||!code)return;
+  try{
+    const r=await api('/api/auth/verify',{method:'POST',body:JSON.stringify({email,code})});
+    if(!r.ok)throw 0;
+    await whoami();syncUI();await pull();
+    if(!dirty)await push();
+    $('syncMsg').textContent='Signed in.';
+  }catch(e){$('syncMsg').textContent='Wrong or expired code.';}
+};
+$('syncNow').onclick=pull;
+$('syncOut').onclick=async()=>{try{await api('/api/auth/logout',{method:'POST'});}catch(e){}syncOn=false;syncUI();};
+$('syncDel').onclick=async()=>{
+  if(!confirm('Delete the online account and all synced rows? This device keeps its copy.'))return;
+  try{await api('/api/account',{method:'DELETE'});}catch(e){}
+  syncOn=false;syncUI();
+};
+window.addEventListener('online',()=>{if(syncOn)push();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&syncOn)pull();});
 window.addEventListener('beforeunload',e=>{
   if(!dirty)return;
   if(Date.now()-lastExportAt<3000)return;
@@ -365,7 +460,7 @@ window.addEventListener('beforeunload',e=>{
 });
 const rg=$('refgrid');
 TIERS.forEach(([u,p])=>{const s=document.createElement('span');s.innerHTML=u+'cc<b>'+peso(p)+'</b>';rg.appendChild(s);});
-load().then(()=>{render();persist();});
+load().then(async()=>{render();persist();await whoami();if(syncOn)syncUI();});
 </script>
 </body>
 </html>
