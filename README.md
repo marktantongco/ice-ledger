@@ -101,13 +101,13 @@ Smaller cuts pay a higher rate per cc — 50 cc is ₱54/cc, 100 cc is ₱44/cc.
 
 ## Worked example
 
-464 cc at ₱28.02/cc. Two takings logged at 0.6 g and 0.7 g **scale, sachet on** → 24 cc and 34 cc, ₱1,430 and ₱1,901.
+464 cc at ₱28.02/cc. Two takings logged at 0.6 g and 0.7 g **scale, sachet on** → 24 cc and 34 cc, ₱1,402 and ₱1,901.
 
 - Ice left: 406 cc
 - Value left: ₱11,375
-- Billed: ₱3,331
+- Billed: ₱3,303
 
-Split the remainder at 50 cc instead and the lot clears **₱12,205** surplus across nine orders. At 100 cc it clears **₱7,760** across four — half-gram wins on total, 100 cc wins per order.
+Split the remainder at 50 cc instead and the lot clears **₱12,205** surplus across nine orders. At 100 cc it clears **₱7,761** across four — half-gram wins on total, 100 cc wins per order.
 
 ## The optional AI parser
 

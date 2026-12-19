@@ -34,6 +34,7 @@ label em{font-style:normal;text-transform:none;letter-spacing:0;opacity:.7}
 input{background:#0a0e13;border:1px solid var(--ln);color:var(--tx);border-radius:7px;padding:7px 9px;font:inherit;font-variant-numeric:tabular-nums;width:100%;min-width:0}
 input:focus{outline:none;border-color:var(--bl);box-shadow:0 0 0 3px rgba(68,147,248,.13)}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.totbar{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 .s{background:var(--pnl);border:1px solid var(--ln);border-radius:10px;padding:9px 11px;display:flex;flex-direction:column;gap:2px;min-width:0}
 .s.key{border-color:#2c3947}
 .lbl{font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -110,6 +111,11 @@ footer .warnp{color:var(--am)}
     <div class="s key"><span class="lbl">Value left at cost</span><span class="val" id="sVal">—</span><span class="cap" id="sCpg">—</span></div>
     <div class="s"><span class="lbl">Billed so far</span><span class="val" id="sRev">—</span><span class="cap" id="sBags">—</span></div>
     <div class="s"><span class="lbl">Surplus vs basis</span><span class="val" id="sSur">—</span><span class="cap" id="sPct">—</span></div>
+  </section>
+
+  <section class="totbar" id="totbar" style="margin-bottom:12px">
+    <div class="s key"><span class="lbl">Total billed</span><span class="val" id="tBilled">—</span><span class="cap" id="tBilledCap">—</span></div>
+    <div class="s key"><span class="lbl">Total cost</span><span class="val" id="tCost">—</span><span class="cap" id="tCostCap">—</span></div>
   </section>
 
   <div id="banner" class="banner hide"></div>
@@ -320,6 +326,10 @@ function render(){
   $('sSur').textContent=(sur>=0?'+':'−')+peso(Math.abs(sur));
   $('sSur').className='val '+(sur>=0?'pos':'neg');
   $('sPct').textContent=S.price>0?(sur/S.price*100).toFixed(0)+'% of lot cost':'—';
+  $('tBilled').textContent=peso(t.rev);
+  $('tBilledCap').textContent=S.entries.length+' takings · '+(t.bags?t.bags+' sachets':'0 sachets');
+  $('tCost').textContent=peso(t.cost);
+  $('tCostCap').textContent=S.price>0?(t.cost/S.price*100).toFixed(0)+'% of ₱'+S.price.toLocaleString('en-US')+' lot cost':'—';
   const w=[];
   if(left<-1e-4)w.push('Lot overdrawn by '+g2(Math.abs(left))+' — more ice billed than the lot holds.');
   if(S.bags>0&&t.bags>S.bags)w.push('Sachet count exceeded by '+(t.bags-S.bags)+'. Restock before the next order.');
