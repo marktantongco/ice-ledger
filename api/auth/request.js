@@ -12,16 +12,22 @@ export default async function handler(req, res) {
   const key = process.env.RESEND_API_KEY;
   if (!key) return res.status(200).json({ ok: true, mailed: false, devCode: code });
 
-  const r = await fetch('https://api.resend.com/emails', {
+  const send = (from) => fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      from: process.env.MAIL_FROM || 'Ice Ledger <onboarding@resend.dev>',
+      from,
       to: email,
       subject: `Your Ice Ledger code: ${code}`,
       text: `Your sign-in code is ${code}. It expires in 10 minutes.`
     })
   });
+
+  // Custom domain first; fall back to the Resend sandbox until it is DNS-verified.
+  const domainFrom = process.env.MAIL_FROM
+    || (process.env.RESEND_EMAIL_DOMAIN ? `Ice Ledger <noreply@${process.env.RESEND_EMAIL_DOMAIN}>` : null);
+  let r = domainFrom ? await send(domainFrom) : null;
+  if (!r || !r.ok) r = await send('Ice Ledger <onboarding@resend.dev>');
   if (!r.ok) return res.status(502).json({ error: 'mail failed' });
   return res.status(200).json({ ok: true, mailed: true });
 }
